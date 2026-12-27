@@ -7,14 +7,21 @@ from kavel.scoring.baseline import (
     is_renounced_owner,
     score_rule_baseline,
 )
+from kavel.scoring.features import (
+    compute_top10_holder_share_from_transfers,
+    extract_rule_features,
+)
 from kavel.scoring.labels import (
+    DEFAULT_CHECKPOINT_JITTER,
     DEFAULT_INSIDER_DUMP_RATIO,
     DEFAULT_LIQUIDITY_PULL_RATIO,
     DEFAULT_SELL_TRAP_MIN_RETURN,
     Labeler,
     LabelResult,
+    compute_jittered_checkpoints,
     compute_label_from_evidence,
 )
+from kavel.scoring.report import build_go_no_go_report
 from kavel.scoring.score import (
     DEFAULT_DEDUP_THRESHOLD,
     DEFAULT_MIN_COVERAGE,
@@ -29,6 +36,7 @@ from kavel.scoring.score import (
 )
 
 __all__ = [
+    "DEFAULT_CHECKPOINT_JITTER",
     "DEFAULT_DEDUP_THRESHOLD",
     "DEFAULT_INSIDER_DUMP_RATIO",
     "DEFAULT_LIQUIDITY_PULL_RATIO",
@@ -41,11 +49,15 @@ __all__ = [
     "MinerScore",
     "RuleBaselineFeatures",
     "brier_error",
+    "build_go_no_go_report",
     "bytecode_has_mint_selector",
     "cluster_near_identical_predictions",
     "compute_base_rate",
+    "compute_jittered_checkpoints",
     "compute_label_from_evidence",
+    "compute_top10_holder_share_from_transfers",
     "compute_weights",
+    "extract_rule_features",
     "is_renounced_owner",
     "mean_brier_error",
     "score_miner",

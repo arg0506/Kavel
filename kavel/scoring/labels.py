@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -17,6 +18,34 @@ from kavel.simulation.simulator import simulate_pair_on_fork
 DEFAULT_LIQUIDITY_PULL_RATIO = 0.80
 DEFAULT_INSIDER_DUMP_RATIO = 0.80
 DEFAULT_SELL_TRAP_MIN_RETURN = 0.50
+DEFAULT_CHECKPOINT_JITTER = 300  # ~10 minutes on Base (2s blocks)
+
+
+def compute_jittered_checkpoints(
+    *,
+    snapshot_block: int,
+    horizon_blocks: int,
+    offsets: Sequence[int],
+    pair_address: str,
+    selection_block_hash: str,
+    max_jitter: int = DEFAULT_CHECKPOINT_JITTER,
+) -> list[int]:
+    """Derive deterministic, post-launch unpredictable checkpoint blocks.
+
+    Prevents attackers from disabling sell traps only around fixed 1h/6h/24h blocks
+    while keeping every validator in exact agreement on which blocks are simulated.
+    """
+    lo = snapshot_block + 1
+    hi = snapshot_block + horizon_blocks
+    blocks: list[int] = []
+    for offset in offsets:
+        seed = f"{selection_block_hash.lower()}|{pair_address.lower()}|{offset}".encode()
+        digest = hashlib.sha256(seed).digest()
+        span = 2 * max_jitter + 1
+        jitter = (int.from_bytes(digest[:8], "big") % span) - max_jitter if max_jitter > 0 else 0
+        block = max(lo, min(hi, snapshot_block + offset + jitter))
+        blocks.append(block)
+    return blocks
 
 
 @dataclass(frozen=True)
@@ -82,18 +111,37 @@ def compute_label_from_evidence(
     )
 
 
+def _with_rpc_retry(fn: Callable[[], Any], *, retries: int = 3) -> Any:
+    import time
+
+    last_exc: Exception | None = None
+    for attempt in range(retries):
+        try:
+            return fn()
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            if attempt < retries - 1:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
+
+
 def _sum_burned_weth(
     pair_contract: Any,
     *,
     token_is_token0: bool,
     from_block: int,
     to_block: int,
-    chunk_size: int = 2000,
+    chunk_size: int = 5000,
 ) -> int:
     total = 0
     for start in range(from_block, to_block + 1, chunk_size):
         end = min(start + chunk_size - 1, to_block)
-        events = pair_contract.events.Burn.get_logs(from_block=start, to_block=end)
+        events = _with_rpc_retry(
+            lambda s=start, e=end: pair_contract.events.Burn.get_logs(from_block=s, to_block=e)
+        )
         for event in events:
             args = event["args"]
             amount = int(args["amount1"]) if token_is_token0 else int(args["amount0"])
@@ -109,7 +157,7 @@ def _sum_insider_dumped_weth(
     insider_addresses: set[str],
     from_block: int,
     to_block: int,
-    chunk_size: int = 2000,
+    chunk_size: int = 5000,
 ) -> int:
     if not insider_addresses:
         return 0
@@ -119,7 +167,9 @@ def _sum_insider_dumped_weth(
 
     for start in range(from_block, to_block + 1, chunk_size):
         end = min(start + chunk_size - 1, to_block)
-        events = pair_contract.events.Swap.get_logs(from_block=start, to_block=end)
+        events = _with_rpc_retry(
+            lambda s=start, e=end: pair_contract.events.Swap.get_logs(from_block=s, to_block=e)
+        )
         for event in events:
             args = event["args"]
             weth_out = int(args["amount1Out"]) if token_is_token0 else int(args["amount0Out"])
@@ -129,7 +179,7 @@ def _sum_insider_dumped_weth(
             if not tx_hash.startswith("0x"):
                 tx_hash = f"0x{tx_hash}"
             if tx_hash not in tx_sender_cache:
-                tx = w3.eth.get_transaction(tx_hash)
+                tx = _with_rpc_retry(lambda h=tx_hash: w3.eth.get_transaction(h))
                 sender = tx.get("from", "") if tx else ""
                 tx_sender_cache[tx_hash] = str(sender).lower()
             if tx_sender_cache[tx_hash] in normalized:
@@ -167,6 +217,8 @@ class Labeler:
         *,
         insider_addresses: set[str] | None = None,
         persist: bool = True,
+        always_simulate_checkpoints: bool = False,
+        selection_block_hash: str | None = None,
     ) -> LabelResult:
         if pair.snapshot_weth_wei is None or pair.snapshot_weth_wei <= 0:
             raise ValueError(f"Pair {pair.pair_address} is missing snapshot_weth_wei.")
@@ -199,10 +251,28 @@ class Labeler:
             to_block=horizon_block,
         )
 
-        checkpoints = [
-            self._simulate_checkpoint(pair, pair.snapshot_block + offset)
-            for offset in self.settings.checkpoint_blocks
-        ]
+        burn_ratio = burned_weth / pair.snapshot_weth_wei
+        dump_ratio = insider_dumped / pair.snapshot_weth_wei
+        already_bad = (
+            burn_ratio >= DEFAULT_LIQUIDITY_PULL_RATIO
+            or dump_ratio >= DEFAULT_INSIDER_DUMP_RATIO
+        )
+        checkpoint_blocks = (
+            compute_jittered_checkpoints(
+                snapshot_block=pair.snapshot_block,
+                horizon_blocks=self.settings.horizon_blocks,
+                offsets=self.settings.checkpoint_blocks,
+                pair_address=pair.pair_address,
+                selection_block_hash=selection_block_hash,
+            )
+            if selection_block_hash
+            else [pair.snapshot_block + offset for offset in self.settings.checkpoint_blocks]
+        )
+        checkpoints = (
+            []
+            if (already_bad and not always_simulate_checkpoints)
+            else [self._simulate_checkpoint(pair, blk) for blk in checkpoint_blocks]
+        )
 
         result = compute_label_from_evidence(
             pair_address=pair.pair_address,

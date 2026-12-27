@@ -9,6 +9,9 @@ MISSING_PREDICTION = 0.5
 DEFAULT_MIN_RESOLVED = 50
 DEFAULT_MIN_COVERAGE = 0.80
 DEFAULT_DEDUP_THRESHOLD = 0.005
+DEFAULT_CORR_THRESHOLD = 0.995
+DEFAULT_CORR_MAX_MAE = 0.04
+DEFAULT_CORR_MIN_TOKENS = 8
 
 
 def _clamp_prob(probability: float) -> float:
@@ -69,6 +72,8 @@ def score_miner(
     rule_brier = mean_brier_error(rule_baseline_preds, labels)
     reference_brier = min(base_brier, rule_brier)
     skill = max(0.0, reference_brier - miner_brier)
+    if skill < 1e-12:
+        skill = 0.0
 
     filled_preds = {
         token: MISSING_PREDICTION if predictions.get(token) is None else _clamp_prob(p)
@@ -102,12 +107,38 @@ def _mean_abs_diff(
     return total_diff / len(tokens)
 
 
+def _pearson_correlation(
+    a: Mapping[str, float],
+    b: Mapping[str, float],
+    tokens: Sequence[str],
+) -> float | None:
+    if len(tokens) < 2:
+        return None
+    xs = [a.get(t, MISSING_PREDICTION) for t in tokens]
+    ys = [b.get(t, MISSING_PREDICTION) for t in tokens]
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
+    dx = sum((x - mx) ** 2 for x in xs)
+    dy = sum((y - my) ** 2 for y in ys)
+    if dx <= 1e-18 or dy <= 1e-18:
+        return None
+    return num / ((dx * dy) ** 0.5)
+
+
 def cluster_near_identical_predictions(
     scores: Sequence[MinerScore],
     *,
     threshold: float = DEFAULT_DEDUP_THRESHOLD,
+    corr_threshold: float = DEFAULT_CORR_THRESHOLD,
+    corr_max_mae: float = DEFAULT_CORR_MAX_MAE,
+    corr_min_tokens: int = DEFAULT_CORR_MIN_TOKENS,
 ) -> list[list[MinerScore]]:
-    """Group miners whose prediction vectors are within mean absolute diff <= threshold."""
+    """Group miners with near-identical forecasts, resisting small random-noise evasion.
+
+    Two miners merge if MAE <= threshold, OR if they share >= corr_min_tokens forecasts
+    with Pearson correlation >= corr_threshold AND MAE <= corr_max_mae.
+    """
     if not scores:
         return []
     ordered = sorted(scores, key=lambda s: (-s.skill, s.hotkey))
@@ -118,7 +149,12 @@ def cluster_near_identical_predictions(
         for cluster in clusters:
             rep = cluster[0]
             tokens = sorted(set(rep.predictions) | set(score.predictions))
-            if _mean_abs_diff(rep.predictions, score.predictions, tokens) <= threshold:
+            mae = _mean_abs_diff(rep.predictions, score.predictions, tokens)
+            corr_match = False
+            if len(tokens) >= corr_min_tokens and mae <= corr_max_mae:
+                corr = _pearson_correlation(rep.predictions, score.predictions, tokens)
+                corr_match = corr is not None and corr >= corr_threshold
+            if mae <= threshold or corr_match:
                 cluster.append(score)
                 placed = True
                 break
@@ -133,12 +169,14 @@ def compute_weights(
     min_resolved: int = DEFAULT_MIN_RESOLVED,
     min_coverage: float = DEFAULT_MIN_COVERAGE,
     dedup_threshold: float = DEFAULT_DEDUP_THRESHOLD,
+    corr_threshold: float = DEFAULT_CORR_THRESHOLD,
+    corr_max_mae: float = DEFAULT_CORR_MAX_MAE,
 ) -> dict[str, float]:
     """Compute normalized miner weights with eligibility gates and near-duplicate sharing.
 
     - Miners need >= min_resolved tokens and >= min_coverage before earning.
-    - Near-identical prediction sets share a single reward (representative skill split equally).
-    - If no eligible miner beats the reference (skill > 0), returns {} (withhold/burn).
+    - Near-identical or noise-perturbed clone vectors share a single reward.
+    - If no eligible miner beats the reference (skill > 0), returns {} (burn/withhold).
     """
     eligible = [
         score
@@ -150,7 +188,12 @@ def compute_weights(
     if not eligible:
         return {}
 
-    clusters = cluster_near_identical_predictions(eligible, threshold=dedup_threshold)
+    clusters = cluster_near_identical_predictions(
+        eligible,
+        threshold=dedup_threshold,
+        corr_threshold=corr_threshold,
+        corr_max_mae=corr_max_mae,
+    )
     raw_weights: dict[str, float] = {}
     for cluster in clusters:
         cluster_skill = max(member.skill for member in cluster)
