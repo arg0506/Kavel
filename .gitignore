@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Bittensor wallets & local chain data
+wallets/
+*.wallet
+.bittensor/
+
+# Databases & local data snapshots
+data/*
+!data/.gitkeep
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Local run artifacts & logs
+logs/
+outputs/
+results/
+*.log
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
