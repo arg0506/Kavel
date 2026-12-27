@@ -42,7 +42,7 @@ class AnvilFork:
         anvil_bin: str = "anvil",
         host: str = "127.0.0.1",
         port: int = 0,
-        startup_timeout_sec: float = 20.0,
+        startup_timeout_sec: float = 45.0,
     ) -> None:
         self.fork_url = fork_url
         self.fork_block_number = fork_block_number

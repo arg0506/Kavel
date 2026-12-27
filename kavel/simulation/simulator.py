@@ -28,9 +28,12 @@ def _send_signed(w3: Web3, account: Any, tx_params: dict[str, Any]) -> dict[str,
         "from": account.address,
         "nonce": w3.eth.get_transaction_count(account.address),
         "chainId": w3.eth.chain_id,
-        "gasPrice": w3.eth.gas_price,
         **tx_params,
     }
+    if "maxFeePerGas" in tx:
+        tx.pop("gasPrice", None)
+    elif "gasPrice" not in tx:
+        tx["gasPrice"] = w3.eth.gas_price
     if "gas" not in tx:
         tx["gas"] = min(w3.eth.estimate_gas(tx) * 2, 3_000_000)
     signed = account.sign_transaction(tx)
@@ -70,7 +73,7 @@ def simulate_round_trip(
             [weth, token_addr],
             buyer.address,
             deadline,
-        ).build_transaction({"value": buy_weth_wei})
+        ).build_transaction({"from": buyer.address, "value": buy_weth_wei})
         buy_receipt = _send_signed(w3, buyer, buy_tx)
         if buy_receipt.get("status") != 1:
             return TradeSimulationResult(
@@ -106,7 +109,9 @@ def simulate_round_trip(
         )
 
     try:
-        approve_tx = token.functions.approve(router_addr, tokens_bought).build_transaction({})
+        approve_tx = token.functions.approve(router_addr, tokens_bought).build_transaction(
+            {"from": buyer.address}
+        )
         approve_receipt = _send_signed(w3, buyer, approve_tx)
         if approve_receipt.get("status") != 1:
             return TradeSimulationResult(
@@ -126,7 +131,7 @@ def simulate_round_trip(
             [token_addr, weth],
             buyer.address,
             deadline,
-        ).build_transaction({})
+        ).build_transaction({"from": buyer.address})
         sell_receipt = _send_signed(w3, buyer, sell_tx)
         if sell_receipt.get("status") != 1:
             return TradeSimulationResult(
@@ -232,32 +237,46 @@ def simulate_pair_on_fork(
     block_number: int,
     *,
     buy_weth_wei: int = DEFAULT_BUY_WETH_WEI,
+    retries: int = 2,
 ) -> tuple[TradeSimulationResult, int]:
     """Spin up an Anvil fork at block_number, read WETH reserve, and run round-trip simulation."""
+    import time
+
     archive_url = settings.require_archive_rpc_url()
-    with AnvilFork(
-        fork_url=archive_url,
-        fork_block_number=block_number,
-        chain_id=settings.base_chain_id,
-        anvil_bin=settings.anvil_bin,
-        host=settings.anvil_host,
-        port=0,
-    ) as fork_w3:
-        pair_contract = fork_w3.eth.contract(
-            address=Web3.to_checksum_address(pair.pair_address),
-            abi=UNISWAP_V2_PAIR_ABI,
-        )
-        r0, r1, _ = pair_contract.functions.getReserves().call()
-        weth_wei = int(r1) if pair.token_is_token0 else int(r0)
-        sim = simulate_round_trip(
-            fork_w3,
-            block_number=block_number,
-            router_address=settings.uniswap_v2_router,
-            weth_address=settings.base_weth,
-            token_address=pair.token_address,
-            buy_weth_wei=buy_weth_wei,
-        )
-        return sim, weth_wei
+    last_exc: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            with AnvilFork(
+                fork_url=archive_url,
+                fork_block_number=block_number,
+                chain_id=settings.base_chain_id,
+                anvil_bin=settings.anvil_bin,
+                host=settings.anvil_host,
+                port=0,
+            ) as fork_w3:
+                pair_contract = fork_w3.eth.contract(
+                    address=Web3.to_checksum_address(pair.pair_address),
+                    abi=UNISWAP_V2_PAIR_ABI,
+                )
+                r0, r1, _ = pair_contract.functions.getReserves().call()
+                weth_wei = int(r1) if pair.token_is_token0 else int(r0)
+                sim = simulate_round_trip(
+                    fork_w3,
+                    block_number=block_number,
+                    router_address=settings.uniswap_v2_router,
+                    weth_address=settings.base_weth,
+                    token_address=pair.token_address,
+                    buy_weth_wei=buy_weth_wei,
+                )
+                return sim, weth_wei
+        except (TimeoutError, RuntimeError) as exc:
+            last_exc = exc
+            if attempt < retries:
+                time.sleep(2.0 * (attempt + 1))
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
 
 
 def run_intake_filter(
