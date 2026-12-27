@@ -11,8 +11,15 @@ from web3 import Web3
 
 DEFAULT_UNISWAP_V2_FACTORY = "0x8909Dc15e40173Ff4699343b6eB8132c65e18eC6"
 DEFAULT_UNISWAP_V2_ROUTER = "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24"
+DEFAULT_AERODROME_V2_FACTORY = "0x420DD381b31aEf6683db6B902084cB0FFECe40Da"
+DEFAULT_AERODROME_V2_ROUTER = "0xcF77a3Ba9A5CA399B7c97c74d54e5b1Beb874E43"
 DEFAULT_BASE_WETH = "0x4200000000000000000000000000000000000006"
 DEFAULT_CHECKPOINT_BLOCKS = (1800, 10800, 43200)
+SNAPSHOT_PROFILES: dict[str, tuple[int, int]] = {
+    # profile -> (snapshot_delay_blocks, commit_window_minutes)
+    "standard": (450, 10),  # ~15m snapshot + 10m commit (held-token survival)
+    "fast": (90, 3),        # ~3m snapshot + 3m commit (early screening profile)
+}
 
 
 def _parse_int_tuple(raw: str, default: tuple[int, ...]) -> tuple[int, ...]:
@@ -40,9 +47,12 @@ class Settings:
     base_chain_id: int = 8453
     uniswap_v2_factory: str = DEFAULT_UNISWAP_V2_FACTORY
     uniswap_v2_router: str = DEFAULT_UNISWAP_V2_ROUTER
+    aerodrome_v2_factory: str = DEFAULT_AERODROME_V2_FACTORY
+    aerodrome_v2_router: str = DEFAULT_AERODROME_V2_ROUTER
     base_weth: str = DEFAULT_BASE_WETH
 
     # Scope & timing thresholds (Base ~2s blocks)
+    snapshot_profile: str = "standard"
     min_liquidity_weth: float = 1.0
     snapshot_delay_blocks: int = 450
     commit_window_minutes: int = 10
@@ -100,6 +110,11 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
     router = Web3.to_checksum_address(os.getenv("UNISWAP_V2_ROUTER", DEFAULT_UNISWAP_V2_ROUTER))
     weth = Web3.to_checksum_address(os.getenv("BASE_WETH", DEFAULT_BASE_WETH))
 
+    profile = os.getenv("SNAPSHOT_PROFILE", "standard").strip().lower() or "standard"
+    if profile not in SNAPSHOT_PROFILES:
+        raise ValueError(f"Invalid SNAPSHOT_PROFILE={profile!r}. Use 'standard' or 'fast'.")
+    default_delay, default_commit_min = SNAPSHOT_PROFILES[profile]
+
     return Settings(
         bt_network=os.getenv("BT_NETWORK", "test"),
         bt_netuid=netuid,
@@ -112,10 +127,17 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         base_chain_id=int(os.getenv("BASE_CHAIN_ID", "8453")),
         uniswap_v2_factory=factory,
         uniswap_v2_router=router,
+        aerodrome_v2_factory=Web3.to_checksum_address(
+            os.getenv("AERODROME_V2_FACTORY", DEFAULT_AERODROME_V2_FACTORY)
+        ),
+        aerodrome_v2_router=Web3.to_checksum_address(
+            os.getenv("AERODROME_V2_ROUTER", DEFAULT_AERODROME_V2_ROUTER)
+        ),
         base_weth=weth,
+        snapshot_profile=profile,
         min_liquidity_weth=float(os.getenv("MIN_LIQUIDITY_WETH", "1.0")),
-        snapshot_delay_blocks=int(os.getenv("SNAPSHOT_DELAY_BLOCKS", "450")),
-        commit_window_minutes=int(os.getenv("COMMIT_WINDOW_MINUTES", "10")),
+        snapshot_delay_blocks=int(os.getenv("SNAPSHOT_DELAY_BLOCKS", str(default_delay))),
+        commit_window_minutes=int(os.getenv("COMMIT_WINDOW_MINUTES", str(default_commit_min))),
         horizon_blocks=int(os.getenv("HORIZON_BLOCKS", "43200")),
         checkpoint_blocks=_parse_int_tuple(
             os.getenv("CHECKPOINT_BLOCKS", ""),

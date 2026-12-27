@@ -35,6 +35,7 @@ data/*
 logs/
 outputs/
 results/
+models/
 *.log
 
 # OS / editor

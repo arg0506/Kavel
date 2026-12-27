@@ -1,4 +1,31 @@
-"""Minimal ABIs for Uniswap v2 Factory, Pair, Router02, and ERC-20."""
+"""Minimal ABIs for Uniswap v2, Aerodrome v2 Factory, Pair, Router02, and ERC-20."""
+
+AERODROME_V2_FACTORY_ABI = [
+    {
+        "anonymous": False,
+        "inputs": [
+            {"indexed": True, "name": "token0", "type": "address"},
+            {"indexed": True, "name": "token1", "type": "address"},
+            {"indexed": False, "name": "stable", "type": "bool"},
+            {"indexed": False, "name": "pool", "type": "address"},
+            {"indexed": False, "name": "", "type": "uint256"},
+        ],
+        "name": "PoolCreated",
+        "type": "event",
+    },
+    {
+        "constant": True,
+        "inputs": [
+            {"name": "tokenA", "type": "address"},
+            {"name": "tokenB", "type": "address"},
+            {"name": "stable", "type": "bool"},
+        ],
+        "name": "getPool",
+        "outputs": [{"name": "pool", "type": "address"}],
+        "stateMutability": "view",
+        "type": "function",
+    },
+]
 
 UNISWAP_V2_FACTORY_ABI = [
     {

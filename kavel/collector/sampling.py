@@ -9,12 +9,64 @@ from web3 import Web3
 
 from kavel.db.store import PairRecord
 
+DEFAULT_SOFT_FUNDER_CAP = 0.20
+DEFAULT_HARD_FUNDER_CAP = 0.50
+
+
+def funder_concentration_scale(
+    largest_funder_share: float | None,
+    *,
+    soft_cap: float = DEFAULT_SOFT_FUNDER_CAP,
+    hard_cap: float = DEFAULT_HARD_FUNDER_CAP,
+) -> float:
+    """Scale batch emission weight down when one funding source dominates.
+
+    - <= soft_cap (default 20%): 1.0 (healthy)
+    - between soft_cap and hard_cap: linear taper toward 0.0 (elevated concentration)
+    - >= hard_cap (default 50%): 0.0 (quarantined; emissions route to burn UID)
+    """
+    if largest_funder_share is None or largest_funder_share <= soft_cap:
+        return 1.0
+    if largest_funder_share >= hard_cap:
+        return 0.0
+    return (hard_cap - largest_funder_share) / (hard_cap - soft_cap)
+
+
+def concentration_status(
+    largest_funder_share: float | None,
+    *,
+    soft_cap: float = DEFAULT_SOFT_FUNDER_CAP,
+    hard_cap: float = DEFAULT_HARD_FUNDER_CAP,
+) -> str:
+    """Classify batch funder concentration risk."""
+    if largest_funder_share is None or largest_funder_share <= soft_cap:
+        return "healthy"
+    if largest_funder_share >= hard_cap:
+        return "quarantined"
+    return "elevated"
+
+
+def filter_by_liquidity(
+    candidates: list[PairRecord],
+    *,
+    min_weth: float,
+) -> list[PairRecord]:
+    """Filter pairs to those holding at least `min_weth` at snapshot block."""
+    min_wei = int(min_weth * 10**18)
+    return [
+        p
+        for p in candidates
+        if p.snapshot_weth_wei is not None and p.snapshot_weth_wei >= min_wei
+    ]
+
 
 @dataclass(frozen=True)
 class SampleResult:
     selected: list[PairRecord]
     largest_funder_share: float
     deduped_count: int
+    emission_scale: float = 1.0
+    concentration_risk: str = "healthy"
 
 
 def _cluster_key(pair: PairRecord) -> str:
@@ -69,4 +121,6 @@ def sample_batch(
         selected=selected,
         largest_funder_share=largest_funder_share,
         deduped_count=len(selected),
+        emission_scale=funder_concentration_scale(largest_funder_share),
+        concentration_risk=concentration_status(largest_funder_share),
     )
