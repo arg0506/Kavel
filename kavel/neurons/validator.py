@@ -11,7 +11,11 @@ from typing import Any
 import bittensor as bt
 import httpx
 
-from kavel.collector.sampling import SampleResult, sample_batch
+from kavel.collector.sampling import (
+    SampleResult,
+    funder_concentration_scale,
+    sample_batch,
+)
 from kavel.config import Settings
 from kavel.db.store import PairRecord, Store
 from kavel.neurons.protocol import (
@@ -115,7 +119,7 @@ class Validator:
         )
 
         prior_labels = self.store.list_prior_labels(exclude_batch_id=batch_id)
-        base_rate = compute_base_rate(prior_labels)
+        base_rate = compute_base_rate(prior_labels, smoothing=1.0)
         for pair in sample.selected:
             self.store.save_baseline_prediction(
                 batch_id=batch_id,
@@ -298,7 +302,7 @@ class Validator:
         base_rate = (
             next(iter(base_preds.values()))
             if base_preds
-            else compute_base_rate(prior_labels)
+            else compute_base_rate(prior_labels, smoothing=1.0)
         )
         effective_rule_preds = {t: rule_preds.get(t, base_rate) for t in labels_by_token}
 
@@ -353,18 +357,33 @@ class Validator:
         weights_by_hotkey: Mapping[str, float],
         *,
         uids_by_hotkey: Mapping[str, int],
+        largest_funder_share: float | None = None,
+        burn_uid: int | None = 0,
         dry_run: bool = False,
     ) -> dict[int, float]:
         """Submit normalized weights via Bittensor 11 bt.set_weights.
 
-        Withholds submission (returns {}) when no eligible miner beat the reference.
+        Applies `funder_concentration_scale` when `largest_funder_share` is provided so
+        planted-rug syndicates cannot harvest full emissions. Any tapered/quarantined or
+        zero-skill emission share routes to `burn_uid` (default UID 0).
         """
-        uid_weights = {
+        raw = {
             uids_by_hotkey[hk]: float(w)
             for hk, w in weights_by_hotkey.items()
             if hk in uids_by_hotkey and w > 0.0
         }
-        if not uid_weights:
+        scale = funder_concentration_scale(largest_funder_share)
+        uid_weights: dict[int, float] = {}
+        if raw and scale > 0.0:
+            total_raw = sum(raw.values())
+            for uid, w in raw.items():
+                uid_weights[uid] = (w / total_raw) * scale
+            if scale < 1.0 and burn_uid is not None:
+                uid_weights[burn_uid] = uid_weights.get(burn_uid, 0.0) + (1.0 - scale)
+        elif burn_uid is not None:
+            uid_weights = {burn_uid: 1.0}
+            logger.info("No positive eligible weights; routing 100%% to burn UID %d.", burn_uid)
+        else:
             logger.info("No positive eligible weights; withholding emission weight update.")
             return {}
 
