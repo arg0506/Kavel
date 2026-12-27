@@ -653,6 +653,50 @@
     }
     .m-val.accent { color: #6c9bff; }
 
+    /* DASHBOARD SCREENSHOT SHOWCASE */
+    .dash-show {
+      padding: 40px 24px 96px;
+      background: linear-gradient(180deg, #ffffff 0%, #f5f7fc 100%);
+    }
+    .dash-show-head {
+      text-align: center; max-width: 660px; margin: 0 auto 38px;
+    }
+    .dash-show-head .sec-desc { margin: 12px auto 0; }
+    .browser-frame {
+      display: block; max-width: 1120px; margin: 0 auto;
+      border-radius: 18px; overflow: hidden;
+      background: #ffffff;
+      border: 1px solid #e2e7f1;
+      box-shadow: 0 2px 6px rgba(11, 13, 18, 0.04), 0 32px 84px rgba(11, 13, 18, 0.10);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s;
+    }
+    .browser-frame:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 4px 10px rgba(11, 13, 18, 0.05), 0 42px 96px rgba(11, 75, 255, 0.14);
+    }
+    .browser-bar {
+      height: 38px; padding: 0 14px;
+      display: flex; align-items: center; gap: 12px;
+      background: #f8f9fc; border-bottom: 1px solid #e9edf4;
+    }
+    .b-dots { display: flex; gap: 6px; }
+    .b-dots i {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #dfe4ee; display: block;
+    }
+    .b-dots i:first-child { background: #f28b82; }
+    .b-dots i:nth-child(2) { background: #fdd663; }
+    .b-dots i:nth-child(3) { background: #81c995; }
+    .b-url {
+      flex: 1; max-width: 320px; margin: 0 auto;
+      text-align: center; padding: 3px 12px; border-radius: 999px;
+      background: #ffffff; border: 1px solid #e6eaf2;
+      font-family: var(--mono); font-size: 0.68rem; color: var(--muted);
+    }
+    .browser-frame img {
+      display: block; width: 100%; height: auto;
+    }
+
     /* SECURITY EDITORIAL SPLIT (ASSET FROM DOWNLOADS/ASSETS) */
     .split-card {
       background: #ffffff; border-radius: 24px; overflow: hidden;
@@ -753,34 +797,59 @@
 
     /* FOOTER */
     footer {
-      border-top: 1px solid var(--line);
-      background: #ffffff;
-      padding: 56px 24px 36px;
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(
+          180deg,
+          rgba(4, 10, 42, 0.76) 0%,
+          rgba(6, 16, 62, 0.58) 48%,
+          rgba(2, 6, 26, 0.90) 100%
+        ),
+        url('/static/footer-cathedral-hd.jpg') center 62% / cover no-repeat;
+      background-color: #050b2c;
+      color: #ffffff;
+      padding: 88px 24px 38px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
     }
-    .foot-in { max-width: 1160px; margin: 0 auto; }
+    .foot-in { position: relative; z-index: 1; max-width: 1160px; margin: 0 auto; }
     .foot-grid {
       display: grid; grid-template-columns: 1.8fr 1fr 1fr; gap: 40px;
-      padding-bottom: 36px; border-bottom: 1px solid var(--line);
+      padding-bottom: 44px; border-bottom: 1px solid rgba(255, 255, 255, 0.16);
     }
     @media (max-width: 720px) { .foot-grid { grid-template-columns: 1fr; gap: 28px; } }
     .foot-desc {
-      margin-top: 12px; max-width: 300px;
-      font-size: 0.85rem; line-height: 1.6; color: var(--muted);
+      margin-top: 14px; max-width: 310px;
+      font-size: 0.87rem; line-height: 1.65; color: rgba(235, 241, 255, 0.78);
     }
     .foot-col h4 {
       font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
-      letter-spacing: 0.08em; color: var(--muted); margin-bottom: 14px;
+      letter-spacing: 0.09em; color: rgba(188, 206, 255, 0.72); margin-bottom: 14px;
     }
     .foot-col ul { list-style: none; display: grid; gap: 10px; }
-    .foot-col a { font-size: 0.85rem; color: var(--ink-2); transition: color 0.2s; }
-    .foot-col a:hover { color: var(--blue); }
-    .foot-bottom {
-      padding-top: 22px;
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 14px; font-size: 0.78rem; color: var(--muted);
+    .foot-col a {
+      font-size: 0.86rem; color: rgba(240, 244, 255, 0.88);
+      transition: color 0.2s, transform 0.2s; display: inline-block;
     }
-    .foot-top { font-size: 0.78rem; font-weight: 500; color: var(--ink-2); }
-    .foot-top:hover { color: var(--blue); }
+    .foot-col a:hover { color: #ffffff; transform: translateX(2px); }
+    .foot-bottom {
+      padding-top: 24px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; font-size: 0.79rem; color: rgba(214, 224, 252, 0.72);
+    }
+    .foot-top {
+      font-size: 0.79rem; font-weight: 500; color: rgba(240, 244, 255, 0.90);
+      padding: 6px 12px; border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(8px);
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .foot-top:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.42);
+      color: #ffffff;
+    }
   </style>
 </head>
 <body>
@@ -966,9 +1035,9 @@
         <div class="value-grid">
           <article class="val-card reveal" style="--d: 40ms">
             <div class="val-art reveal-img" style="--d: 80ms">
-              <img src="/static/asset-portal.jpg"
-                alt="Editorial illustration of an arched portal"
-                style="object-position: 50% 42%;" />
+              <img src="/static/card-liquidity-hd.jpg"
+                alt="Cobalt liquidity stack illustration"
+                style="object-position: 50% 50%;" />
             </div>
             <div class="val-body">
               <div class="val-k">01 / SNAPSHOT</div>
@@ -982,8 +1051,9 @@
 
           <article class="val-card reveal" style="--d: 120ms">
             <div class="val-art reveal-img" style="--d: 160ms">
-              <img src="/static/asset-analyst.jpg"
-                alt="Editorial illustration of an analyst inspecting a trend globe" />
+              <img src="/static/card-plane-hd.jpg"
+                alt="Cobalt geometric paper plane illustration"
+                style="object-position: 50% 50%;" />
             </div>
             <div class="val-body">
               <div class="val-k">02 / INTAKE FORK</div>
@@ -997,8 +1067,9 @@
 
           <article class="val-card reveal" style="--d: 200ms">
             <div class="val-art reveal-img" style="--d: 240ms">
-              <img src="/static/asset-core.jpg"
-                alt="Editorial illustration of hands cradling a glowing orbital sphere" />
+              <img src="/static/card-spark-hd.jpg"
+                alt="Cobalt four-point calibration spark illustration"
+                style="object-position: 50% 50%;" />
             </div>
             <div class="val-body">
               <div class="val-k">03 / SCORING</div>
@@ -1036,10 +1107,38 @@
           </div>
 
           <div class="plat-art reveal-img" style="--d: 120ms">
-            <img src="/static/asset-horizon.jpg"
-              alt="Risograph illustration of a monument beneath a glowing horizon sphere" />
+            <img src="/static/asset-tower-hd.jpg"
+              alt="Isometric cobalt skyscraper representing Kavel infrastructure"
+              style="object-position: 50% 34%;" />
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- 3B. LIVE DASHBOARD SCREENSHOT SHOWCASE -->
+    <section class="dash-show" id="dashboard-preview">
+      <div class="wrap">
+        <div class="dash-show-head reveal">
+          <div class="eyebrow">Live Workspace</div>
+          <h2 class="sec-title">Every signal, audit, and score in one clean view.</h2>
+          <p class="sec-desc">
+            Filter live Base pairs, run single or batch risk scans, monitor funder
+            concentration, and export verified JSON and CSV audit bundles.
+          </p>
+        </div>
+        <a href="/dashboard" class="browser-frame reveal" style="--d: 100ms"
+          aria-label="Open live Kavel Dashboard">
+          <div class="browser-bar">
+            <div class="b-dots"><i></i><i></i><i></i></div>
+            <div class="b-url">kavel / dashboard</div>
+            <span style="font-size: 0.68rem; font-weight: 600; color: var(--blue);">
+              Open live →
+            </span>
+          </div>
+          <img src="/static/dashboard-preview.png"
+            alt="Screenshot of the live Kavel Dashboard showing 187 Base Mainnet pairs,
+ snapshot readiness, rule Brier score, and the Pair Detail inspector" />
+        </a>
       </div>
     </section>
 
@@ -1104,8 +1203,9 @@
           </div>
 
           <div class="split-art reveal-img" style="--d: 120ms">
-            <img src="/static/asset-twins.jpg"
-              alt="Editorial illustration of two angular suited figures" />
+            <img src="/static/card-shield-hd.jpg"
+              alt="Cobalt 3D shield representing commit-reveal and Sybil defense"
+              style="object-position: 50% 50%;" />
           </div>
         </div>
       </div>
@@ -1168,11 +1268,11 @@
     <div class="foot-in">
       <div class="foot-grid">
         <div>
-          <a href="#top" class="brand" style="color: var(--ink);">
+          <a href="#top" class="brand" style="color: #ffffff;">
             <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <path d="M5.5 4h5.4v24H5.5V4Z" fill="#0b0d12"/>
-              <path d="M26.5 4h-6.4l-7.2 10.4h6.4L26.5 4Z" fill="#0b0d12"/>
-              <path d="M12.9 17.6h6.4L26.5 28h-6.4l-7.2-10.4Z" fill="#0b4bff"/>
+              <path d="M5.5 4h5.4v24H5.5V4Z" fill="#ffffff"/>
+              <path d="M26.5 4h-6.4l-7.2 10.4h6.4L26.5 4Z" fill="#ffffff"/>
+              <path d="M12.9 17.6h6.4L26.5 28h-6.4l-7.2-10.4Z" fill="#6ea0ff"/>
             </svg>
             kavel
           </a>

@@ -16,11 +16,13 @@ _STATIC_FILES = (
     "logo-k.svg",
     "logo-uniswap.webp",
     "hero-temple-hd.jpg",
-    "asset-analyst.jpg",
-    "asset-core.jpg",
-    "asset-horizon.jpg",
-    "asset-portal.jpg",
-    "asset-twins.jpg",
+    "footer-cathedral-hd.jpg",
+    "asset-tower-hd.jpg",
+    "card-liquidity-hd.jpg",
+    "card-plane-hd.jpg",
+    "card-spark-hd.jpg",
+    "card-shield-hd.jpg",
+    "dashboard-preview.png",
     "logos",
 )
 
