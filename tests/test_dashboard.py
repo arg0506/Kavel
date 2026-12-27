@@ -57,6 +57,15 @@ def test_dashboard_endpoints(tmp_path: Path) -> None:
     assert html.status_code == 200
     assert "Kavel" in html.text
 
+    dash = client.get("/dashboard")
+    assert dash.status_code == 200
+    assert "Kavel Dashboard" in dash.text
+
+    docs = client.get("/docs")
+    assert docs.status_code == 200
+    assert "Kavel Technical Documentation" in docs.text
+    assert "/docs" in client.get("/sitemap.xml").text
+
     overview = client.get("/api/overview").json()
     assert overview["pairs_total"] == 1
     assert overview["resolved_labels"] == 1
@@ -72,3 +81,39 @@ def test_dashboard_endpoints(tmp_path: Path) -> None:
     assert client.get("/api/batches/missing").status_code == 404
     assert len(client.get("/api/pairs").json()) == 1
     assert client.get("/api/scores").status_code == 200
+
+    report = client.get("/api/report")
+    assert report.status_code == 200
+    assert report.json()["db_name"] == "kavel.db"
+    assert report.json()["resolved_labels"] == 1
+
+    assert client.get("/robots.txt").status_code == 200
+    assert "llms.txt" in client.get("/robots.txt").text
+    assert client.get("/sitemap.xml").status_code == 200
+    assert "application/xml" in client.get("/sitemap.xml").headers["content-type"]
+    assert client.get("/llms.txt").status_code == 200
+    assert "Kavel Protocol" in client.get("/llms.txt").text
+    assert "application/ld+json" in html.text
+
+    # Product / B2B Risk API v1
+    single = client.get(f"/api/v1/risk/{pair.token_address}")
+    assert single.status_code == 200
+    assert single.json()["found"] is True
+    assert single.json()["risk_tier"] == "low"
+
+    missing = client.get("/api/v1/risk/0x" + "9" * 40)
+    assert missing.status_code == 200
+    assert missing.json()["risk_tier"] == "unknown"
+
+    batch = client.get(f"/api/v1/risk?tokens={pair.token_address},0x{'9' * 40}")
+    assert batch.status_code == 200
+    assert batch.json()["count"] == 2
+
+    summary = client.get("/api/v1/summary")
+    assert summary.status_code == 200
+    assert summary.json()["api_version"] == "v1"
+
+    track = client.get("/api/v1/track-record")
+    assert track.status_code == 200
+    assert track.json()["resolved_labels"] == 1
+    assert track.json()["production_ready_balance"] is False

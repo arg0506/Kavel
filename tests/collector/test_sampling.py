@@ -1,7 +1,14 @@
 """Unit tests for deterministic anti-manipulation batch sampling."""
 
+import pytest
+
 from kavel.collector import sample_batch
-from kavel.config import DEFAULT_BASE_WETH
+from kavel.collector.sampling import (
+    concentration_status,
+    filter_by_liquidity,
+    funder_concentration_scale,
+)
+from kavel.config import DEFAULT_BASE_WETH, load_settings
 from kavel.db import PairRecord
 
 
@@ -57,3 +64,46 @@ def test_sample_batch_empty() -> None:
     assert result.selected == []
     assert result.largest_funder_share == 0.0
     assert result.deduped_count == 0
+
+
+def test_funder_concentration_scale_and_liquidity_filter(monkeypatch, tmp_path) -> None:
+    assert funder_concentration_scale(0.10) == 1.0
+    assert concentration_status(0.10) == "healthy"
+    assert funder_concentration_scale(0.35) == pytest.approx(0.5)
+    assert concentration_status(0.35) == "elevated"
+    assert funder_concentration_scale(0.50) == 0.0
+    assert concentration_status(0.75) == "quarantined"
+
+    p_thin = PairRecord(
+        pair_address="0x" + "1" * 40,
+        token_address="0x" + "2" * 40,
+        weth_address=DEFAULT_BASE_WETH,
+        token_is_token0=True,
+        created_block=1,
+        created_tx="0x" + "a" * 64,
+        snapshot_block=451,
+        snapshot_weth_wei=int(1.5 * 10**18),
+    )
+    p_deep = PairRecord(
+        pair_address="0x" + "3" * 40,
+        token_address="0x" + "4" * 40,
+        weth_address=DEFAULT_BASE_WETH,
+        token_is_token0=True,
+        created_block=2,
+        created_tx="0x" + "b" * 64,
+        snapshot_block=452,
+        snapshot_weth_wei=int(8.0 * 10**18),
+    )
+    assert [p.pair_address for p in filter_by_liquidity([p_thin, p_deep], min_weth=5.0)] == [
+        p_deep.pair_address
+    ]
+
+    monkeypatch.setenv("SNAPSHOT_PROFILE", "fast")
+    monkeypatch.delenv("SNAPSHOT_DELAY_BLOCKS", raising=False)
+    monkeypatch.delenv("COMMIT_WINDOW_MINUTES", raising=False)
+    empty_env = tmp_path / "empty.env"
+    empty_env.write_text("")
+    fast = load_settings(empty_env)
+    assert fast.snapshot_profile == "fast"
+    assert fast.snapshot_delay_blocks == 90
+    assert fast.commit_window_minutes == 3

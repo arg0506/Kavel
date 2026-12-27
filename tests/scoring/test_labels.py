@@ -1,6 +1,6 @@
 """Unit tests for deterministic block-anchored label rules."""
 
-from kavel.scoring import compute_label_from_evidence
+from kavel.scoring import compute_jittered_checkpoints, compute_label_from_evidence
 from kavel.simulation import TradeSimulationResult
 
 
@@ -73,3 +73,34 @@ def test_insider_dump_triggers_label_one() -> None:
     )
     assert result.label == 1
     assert result.insider_dump is True
+
+
+def test_jittered_checkpoints_are_deterministic_and_hash_dependent() -> None:
+    c1 = compute_jittered_checkpoints(
+        snapshot_block=1000,
+        horizon_blocks=43200,
+        offsets=(1800, 10800, 43200),
+        pair_address="0x" + "1" * 40,
+        selection_block_hash="0x" + "aa" * 32,
+        max_jitter=300,
+    )
+    c1_repeat = compute_jittered_checkpoints(
+        snapshot_block=1000,
+        horizon_blocks=43200,
+        offsets=(1800, 10800, 43200),
+        pair_address="0x" + "1" * 40,
+        selection_block_hash="0x" + "aa" * 32,
+        max_jitter=300,
+    )
+    c2 = compute_jittered_checkpoints(
+        snapshot_block=1000,
+        horizon_blocks=43200,
+        offsets=(1800, 10800, 43200),
+        pair_address="0x" + "1" * 40,
+        selection_block_hash="0x" + "bb" * 32,
+        max_jitter=300,
+    )
+    assert c1 == c1_repeat
+    assert c1 != c2
+    for blk in c1 + c2:
+        assert 1001 <= blk <= 44200

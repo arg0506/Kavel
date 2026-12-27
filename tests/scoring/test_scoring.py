@@ -81,3 +81,38 @@ def test_score_miner_and_weight_gates_and_dedup() -> None:
     # If no miner beats the reference, withhold weights entirely.
     only_weak = [score_miner("w", weak, labels, base_rate=0.5, rule_baseline_preds=rule_preds)]
     assert compute_weights(only_weak, min_resolved=50) == {}
+
+
+def test_sybil_noise_evasion_is_clustered_and_laplace_base_rate() -> None:
+    # Laplace smoothing prevents early all-bad batches from collapsing base_rate to 1.0.
+    assert compute_base_rate([1] * 11, smoothing=1.0) == pytest.approx(12 / 13)
+    assert compute_base_rate([0] * 11, smoothing=1.0) == pytest.approx(1 / 13)
+
+    # Shallow liquidity scores higher risk than deep liquidity.
+    thin = score_rule_baseline(
+        RuleBaselineFeatures(True, False, 0.2, 0.4, snapshot_weth=1.2)
+    )
+    deep = score_rule_baseline(
+        RuleBaselineFeatures(True, False, 0.2, 0.4, snapshot_weth=25.0)
+    )
+    assert thin > deep
+
+    # A Sybil adding +/-0.008 jitter dodges MAE <= 0.005, yet still correlates >= 0.995
+    # within MAE <= 0.04 and MUST share one reward slot with the original miner.
+    labels = {f"t{i}": i % 2 for i in range(60)}
+    rule_preds = {t: 0.5 for t in labels}
+    orig = {t: (0.85 if y == 1 else 0.15) for t, y in labels.items()}
+    jitter = {
+        t: (p + (0.008 if i % 2 == 0 else -0.008))
+        for i, (t, p) in enumerate(orig.items())
+    }
+    independent = {t: (0.72 if y == 1 else 0.28) for t, y in labels.items()}
+
+    scores = [
+        score_miner("orig", orig, labels, base_rate=0.5, rule_baseline_preds=rule_preds),
+        score_miner("jitter", jitter, labels, base_rate=0.5, rule_baseline_preds=rule_preds),
+        score_miner("indep", independent, labels, base_rate=0.5, rule_baseline_preds=rule_preds),
+    ]
+    weights = compute_weights(scores, min_resolved=50, min_coverage=0.80)
+    assert weights["orig"] == pytest.approx(weights["jitter"])
+    assert weights["orig"] + weights["jitter"] > weights["indep"]

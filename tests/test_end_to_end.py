@@ -94,9 +94,64 @@ def test_full_validator_miner_round() -> None:
         )
         assert dry_weights == {7: pytest.approx(1.0)}
 
+        # Zero-skill fallback routes 100% weight to burn UID 0 (or withholds if None).
+        assert validator.set_weights_on_chain(
+            {}, uids_by_hotkey={"5SmartMiner": 7}, dry_run=True
+        ) == {0: 1.0}
+        assert validator.set_weights_on_chain(
+            {}, uids_by_hotkey={"5SmartMiner": 7}, burn_uid=None, dry_run=True
+        ) == {}
+        # Concentrated batches taper excess emission share straight to burn UID 0.
+        assert validator.set_weights_on_chain(
+            resolution.weights,
+            uids_by_hotkey={"5SmartMiner": 7},
+            largest_funder_share=0.35,
+            dry_run=True,
+        ) == {7: pytest.approx(0.5), 0: pytest.approx(0.5)}
+        assert validator.set_weights_on_chain(
+            resolution.weights,
+            uids_by_hotkey={"5SmartMiner": 7},
+            largest_funder_share=0.60,
+            dry_run=True,
+        ) == {0: 1.0}
+
         audit = validator.export_batch_audit("b042")
         assert audit["batch"]["status"] == "resolved"
         assert len(audit["commits"]) == 1
         assert len(audit["reveals"]) == 1
         assert len(audit["labels"]) == 4
         assert len(audit["scores"]) == 1
+
+
+def test_miner_persists_commit_across_restart(tmp_path) -> None:
+    state_db = tmp_path / "miner_state.db"
+    payload = {
+        "batch_id": "persist-001",
+        "chain": "base",
+        "tokens": [{"address": "0x" + "2" * 40, "pair": "0x" + "1" * 40, "snapshot_block": 500}],
+    }
+
+    app1 = create_miner_app(
+        hotkey_ss58="5PersistMiner",
+        predictor=lambda tokens: {t.address.lower(): 0.77 for t in tokens},
+        require_auth=False,
+        state_db_path=state_db,
+    )
+    commit_resp = TestClient(app1).post("/commit", json=payload)
+    assert commit_resp.status_code == 200
+    commit_hash = commit_resp.json()["hash"]
+
+    # Simulate process restart with a brand new FastAPI app sharing state_db.
+    app2 = create_miner_app(
+        hotkey_ss58="5PersistMiner",
+        predictor=lambda tokens: {t.address.lower(): 0.11 for t in tokens},
+        require_auth=False,
+        state_db_path=state_db,
+    )
+    client2 = TestClient(app2)
+    assert client2.get("/health").json()["persistent_state"] is True
+    assert client2.post("/commit", json=payload).json()["hash"] == commit_hash
+
+    reveal_resp = client2.post("/reveal", json={"batch_id": "persist-001"})
+    assert reveal_resp.status_code == 200
+    assert reveal_resp.json()["probabilities"] == {"0x" + "2" * 40: 0.77}
