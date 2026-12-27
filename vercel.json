@@ -1,11 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "cleanUrls": true,
   "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index" }
-  ],
-  "functions": {
-    "api/index.py": {
-      "excludeFiles": "{tests,docs,scripts,.git,__pycache__,.pytest_cache,.ruff_cache,data}/**"
-    }
-  }
+    { "source": "/api/report", "destination": "/api/report.json" },
+    { "source": "/api/overview", "destination": "/api/overview.json" },
+    { "source": "/api/pairs", "destination": "/api/pairs.json" },
+    { "source": "/api/batches", "destination": "/api/batches.json" },
+    { "source": "/api/batches/:id", "destination": "/api/batches/:id.json" },
+    { "source": "/api/scores", "destination": "/api/scores.json" },
+    { "source": "/api/v1/summary", "destination": "/api/v1/summary.json" },
+    { "source": "/api/v1/track-record", "destination": "/api/v1/track-record.json" },
+    { "source": "/api/v1/risk/:addr", "destination": "/api/v1/risk/:addr.json" }
+  ]
 }

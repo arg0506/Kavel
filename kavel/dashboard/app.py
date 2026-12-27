@@ -1433,8 +1433,16 @@ _LANDING_HTML = """<!DOCTYPE html>
       verdictBox.className = 'verdict open';
       verdictBox.innerHTML = '<div class="v-k">Scanning Kavel Base Mainnet index…</div>';
       try {
-        const res = await fetch(`/api/v1/risk/${encodeURIComponent(addr)}`);
-        const d = await res.json();
+        const res = await fetch(`/api/v1/risk/${encodeURIComponent(addr.toLowerCase())}`);
+        const d = res.ok
+          ? await res.json()
+          : {
+              found: false,
+              token_address: addr,
+              risk_tier: 'unknown',
+              recommended_action: 'untracked',
+              reasons: [],
+            };
         const tier = String(d.risk_tier || 'unknown').toLowerCase();
         const probText = typeof d.risk_probability === 'number'
           ? `${(d.risk_probability * 100).toFixed(1)}%`

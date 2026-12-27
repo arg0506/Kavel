@@ -1,0 +1,46 @@
+# Kavel Protocol
+
+> Kavel is a Bittensor 11 forecasting subnet where miners estimate the probability
+> that a newly launched Base Uniswap v2 WETH token will rug or become unsellable
+> within 24 hours. Predictions are made when a token is 15 minutes old, committed
+> and revealed via hotkey-signed HTTP (`bt.http_auth`), resolved deterministically
+> from on-chain Base block heights, and scored with Brier skill against public baselines.
+
+## Core Facts
+- Category: Decentralized forecasting subnet on Bittensor 11 (not a prediction market).
+- Chain monitored: Base Mainnet (Uniswap v2 WETH pairs, >= 1 WETH at snapshot).
+- Snapshot timing: 450 blocks (~15 minutes) after `PairCreated`.
+- Resolution horizon: 43,200 blocks (~24 hours) after snapshot.
+- Commit-reveal protocol: SHA-256 hash over batch ID, hotkey, salt, and probabilities.
+- Intake filter: Foundry Anvil fork buy-then-sell simulation drops active honeypots
+  and >50% transfer taxes before batching.
+
+## Deterministic 24-Hour Label Rules
+A token is labelled `1` (bad) if any rule triggers within 43,200 blocks of snapshot:
+1. Liquidity pull: `Burn` events withdraw >= 80% of snapshot WETH reserve.
+2. Sell trap: Fresh-wallet Anvil round-trip buy-then-sell fails or returns < 50% WETH
+   at 1h (+1,800), 6h (+10,800), or 24h (+43,200) checkpoints.
+3. Insider dump: Deployer or wallets it funded sell enough token to remove >= 80%
+   of snapshot WETH.
+
+## Scoring & Anti-Manipulation
+- Error metric: Brier score `(probability - label)^2`. Missing reveals score as `0.5`.
+- Reference: better of historical base rate and validator-computed rule baseline.
+- Skill: `max(0, reference_brier - miner_brier)`.
+- Eligibility gates: >= 50 resolved tokens and >= 80% coverage.
+- Sybil defense: near-identical prediction clusters (MAE <= 0.005) share one reward.
+
+## Public Endpoints
+- `/` — Landing page with live Base Mainnet metrics and FAQ.
+- `/dashboard` — Interactive live dashboard, Brier charts, and batch audit inspector.
+- `/docs` — Full protocol documentation, label rules, and API reference.
+- `/api/report` — Go/no-go summary metrics and label trigger counts (JSON).
+- `/api/overview` — Pair, batch, and label counts (JSON).
+- `/api/batches` — List of batches and `largest_funder_share` (JSON).
+- `/api/batches/{batch_id}` — Full reproducibility audit bundle (JSON).
+- `/api/pairs` — Recent tracked Base Mainnet pairs (JSON).
+- `/api/scores` — Miner Brier errors, coverage, and skill scores (JSON).
+
+## Disclaimer
+Outputs are probabilistic forecasts and on-chain evidence only — not financial advice.
+A high risk probability does not prove malicious intent.

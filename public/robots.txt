@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+
+Sitemap: /sitemap.xml
+# LLM & Answer Engine documentation:
+# /llms.txt
