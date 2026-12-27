@@ -20,6 +20,10 @@
     <a href="#empirical-results-base-001">Live Results</a> ·
     <a href="docs/design.md">Design Spec</a>
   </p>
+
+  <p>
+    <img src="kavel/dashboard/static/hero-temple-hd.jpg" alt="Kavel Protocol hero sanctuary artwork" width="100%" />
+  </p>
 </div>
 
 ---
